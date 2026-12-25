@@ -14,8 +14,10 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 <div class="intro" aria-hidden="true"><svg viewBox="0 0 100 100"><g class="intro__lines"><line x1="50" y1="50" x2="28.5" y2="28.5" pathLength="1"/><line x1="50" y1="50" x2="71.5" y2="28.5" pathLength="1"/><line x1="50" y1="50" x2="71.5" y2="71.5" pathLength="1"/><line x1="50" y1="50" x2="28.5" y2="71.5" pathLength="1"/></g><g class="intro__dots"><circle cx="28.5" cy="28.5" r="6.2"/><circle cx="71.5" cy="28.5" r="6.2"/><circle cx="71.5" cy="71.5" r="6.2"/><circle cx="28.5" cy="71.5" r="6.2"/><circle class="intro__core" cx="50" cy="50" r="9.4"/></g></svg><p><span style="--i:0">S</span><span style="--i:1">Y</span><span style="--i:2">X</span><span style="--i:3">T</span><span style="--i:4">U</span><span style="--i:5">D</span></p></div>
 <div class="grid-bg" aria-hidden="true"></div>
+<canvas class="motion-field" id="motionField" aria-hidden="true"></canvas>
 
 <!-- ── Nav ─────────────────────────────────────────────────── -->
 <header class="nav" id="nav">
@@ -205,7 +207,7 @@
       <div class="crew" id="crew">
         <div class="crew__item">
           <button class="crew__trigger" type="button" aria-expanded="false" aria-controls="crewPanel0">
-            <span class="crew__icon" aria-hidden="true">MA</span>
+            <span class="crew__icon"><canvas class="crew__avatar" data-initials="MA" aria-hidden="true"></canvas></span>
             <span class="crew__label">
               <span class="crew__name">Mohmed Abdul Hafez</span>
               <span class="crew__role">Founder</span>
@@ -220,7 +222,7 @@
         </div>
         <div class="crew__item">
           <button class="crew__trigger" type="button" aria-expanded="false" aria-controls="crewPanel1">
-            <span class="crew__icon" aria-hidden="true">KS</span>
+            <span class="crew__icon"><canvas class="crew__avatar" data-initials="KS" aria-hidden="true"></canvas></span>
             <span class="crew__label">
               <span class="crew__name">Kero Sobhy</span>
               <span class="crew__role">Head</span>
@@ -235,7 +237,7 @@
         </div>
         <div class="crew__item">
           <button class="crew__trigger" type="button" aria-expanded="false" aria-controls="crewPanel2">
-            <span class="crew__icon" aria-hidden="true">AG</span>
+            <span class="crew__icon"><canvas class="crew__avatar" data-initials="AG" aria-hidden="true"></canvas></span>
             <span class="crew__label">
               <span class="crew__name">Amr Gamal</span>
               <span class="crew__role">Programmer</span>
@@ -250,7 +252,7 @@
         </div>
         <div class="crew__item">
           <button class="crew__trigger" type="button" aria-expanded="false" aria-controls="crewPanel3">
-            <span class="crew__icon" aria-hidden="true">HA</span>
+            <span class="crew__icon"><canvas class="crew__avatar" data-initials="HA" aria-hidden="true"></canvas></span>
             <span class="crew__label">
               <span class="crew__name">Hanan Ashraf</span>
               <span class="crew__role">Programmer</span>

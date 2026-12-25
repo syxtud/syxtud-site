@@ -587,3 +587,325 @@
     });
   }
 })();
+
+/* ── Motion field: the brand's constellation, alive across the page ── */
+(function () {
+  var c = document.getElementById('motionField');
+  if (!c || !c.getContext) return;
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var ctx = c.getContext('2d');
+  var W = 0, H = 0, DPR = 1, nodes = [], raf = null, t0 = 0;
+  var ptr = { x: -9999, y: -9999, seen: false };
+  var LINK = 152;
+
+  function seed() {
+    var n = Math.round(Math.max(22, Math.min(52, W / 30)));
+    nodes = [];
+    for (var i = 0; i < n; i++) {
+      nodes.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.15,
+        vy: (Math.random() - 0.5) * 0.15,
+        r: 0.9 + Math.random() * 1.6,
+        blue: Math.random() < 0.12
+      });
+    }
+  }
+
+  function size() {
+    DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+    W = window.innerWidth; H = window.innerHeight;
+    c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    seed();
+  }
+
+  function draw(dt) {
+    ctx.clearRect(0, 0, W, H);
+    var drift = -((window.scrollY || 0) % 3000) * 0.045;
+    var i, j, a, b, dx, dy, d;
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      a.x += a.vx * dt; a.y += a.vy * dt;
+      if (ptr.seen) {
+        dx = a.x - ptr.x; dy = a.y - ptr.y;
+        d = Math.sqrt(dx * dx + dy * dy) + 0.001;
+        if (d < 150) {
+          var f = (1 - d / 150) * 0.5;
+          a.x += (dx / d) * f; a.y += (dy / d) * f;
+        }
+      }
+      if (a.x < -60) a.x = W + 60; else if (a.x > W + 60) a.x = -60;
+      if (a.y < -60) a.y = H + 60; else if (a.y > H + 60) a.y = -60;
+    }
+    ctx.lineWidth = 1;
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      for (j = i + 1; j < nodes.length; j++) {
+        b = nodes[j];
+        dx = a.x - b.x; dy = a.y - b.y;
+        d = dx * dx + dy * dy;
+        if (d > LINK * LINK) continue;
+        var k = 1 - Math.sqrt(d) / LINK;
+        ctx.strokeStyle = 'rgba(12,14,20,' + (k * 0.055).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y + drift);
+        ctx.lineTo(b.x, b.y + drift);
+        ctx.stroke();
+      }
+    }
+    for (i = 0; i < nodes.length; i++) {
+      var q = nodes[i], y = q.y + drift;
+      if (q.blue) {
+        var g = ctx.createRadialGradient(q.x, y, 0, q.x, y, q.r * 7);
+        g.addColorStop(0, 'rgba(31,107,255,.20)');
+        g.addColorStop(1, 'rgba(31,107,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(q.x, y, q.r * 5, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = 'rgba(31,107,255,.45)';
+      } else {
+        ctx.fillStyle = 'rgba(12,14,20,.15)';
+      }
+      ctx.beginPath(); ctx.arc(q.x, y, q.r, 0, 6.2832); ctx.fill();
+    }
+  }
+
+  function frame(ts) {
+    raf = null;
+    if (!t0) t0 = ts;
+    var dt = Math.min(34, ts - t0) / 16.67; t0 = ts;
+    draw(dt);
+    if (!reduce) raf = requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('pointermove', function (e) {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true;
+  }, { passive: true });
+  window.addEventListener('pointerleave', function () { ptr.seen = false; });
+  window.addEventListener('resize', function () { size(); if (reduce) draw(1); }, { passive: true });
+  size();
+  if (reduce) draw(1); else raf = requestAnimationFrame(frame);
+})();
+
+/* ── Crew avatars: a lit 3D orb per person ─────────────────── */
+(function () {
+  var list = [].slice.call(document.querySelectorAll('.crew__avatar'));
+  if (!list.length) return;
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var ptr = { x: 0, y: 0, seen: false };
+  var avatars = [], raf = null;
+
+  function make(canvas, idx) {
+    var ctx = canvas.getContext('2d');
+    var initials = canvas.dataset.initials || '';
+    var st = { W: 0, H: 0, DPR: 1, t: idx * 1.6, nx: 0, ny: 0, sx: 0, sy: 0 };
+
+    function size() {
+      var r = canvas.getBoundingClientRect();
+      if (!r.width) return;
+      st.DPR = Math.min(window.devicePixelRatio || 1, 2);
+      st.W = r.width; st.H = r.height;
+      canvas.width = Math.round(r.width * st.DPR);
+      canvas.height = Math.round(r.height * st.DPR);
+      ctx.setTransform(st.DPR, 0, 0, st.DPR, 0, 0);
+    }
+
+    function draw() {
+      if (!st.W) return;
+      var W = st.W, H = st.H, cx = W / 2, cy = H / 2;
+      ctx.clearRect(0, 0, W, H);
+      var R = Math.min(W, H) * 0.44;
+      var bob = reduce ? 0 : Math.sin(st.t * 0.85) * R * 0.05;
+      cy += bob;
+      var nx = st.sx, ny = st.sy;
+
+      /* it sits on the paper, so it casts a little shadow */
+      ctx.save();
+      ctx.translate(cx + nx * R * 0.10, cy + R * 1.02);
+      ctx.scale(1, 0.26);
+      var sh = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.15);
+      sh.addColorStop(0, 'rgba(10,12,18,.30)');
+      sh.addColorStop(1, 'rgba(10,12,18,0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath(); ctx.arc(0, 0, R * 1.15, 0, 6.2832); ctx.fill();
+      ctx.restore();
+
+      /* the ball itself, lit from the top left */
+      var body = ctx.createRadialGradient(cx - R * 0.40 + nx * R * 0.12, cy - R * 0.46 + ny * R * 0.12, R * 0.05, cx, cy, R * 1.05);
+      body.addColorStop(0, '#4B5F8C');
+      body.addColorStop(0.26, '#222E45');
+      body.addColorStop(0.62, '#0E141F');
+      body.addColorStop(1, '#04050A');
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832);
+      ctx.fillStyle = body; ctx.fill();
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.clip();
+
+      /* the far side falls away */
+      var term = ctx.createLinearGradient(cx, cy - R, cx, cy + R);
+      term.addColorStop(0, 'rgba(255,255,255,.07)');
+      term.addColorStop(0.42, 'rgba(255,255,255,0)');
+      term.addColorStop(1, 'rgba(0,0,0,.62)');
+      ctx.fillStyle = term;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      /* blue light wrapping the lower edge */
+      var rim = ctx.createRadialGradient(cx + R * 0.5, cy + R * 0.62, R * 0.1, cx + R * 0.34, cy + R * 0.4, R * 1.25);
+      rim.addColorStop(0, 'rgba(31,107,255,.55)');
+      rim.addColorStop(0.55, 'rgba(31,107,255,.10)');
+      rim.addColorStop(1, 'rgba(31,107,255,0)');
+      ctx.fillStyle = rim;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      /* and a thin cool catch on the lit edge */
+      ctx.strokeStyle = 'rgba(255,255,255,.30)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R - 0.8, Math.PI * 1.05, Math.PI * 1.62);
+      ctx.stroke();
+      ctx.restore();
+
+      /* specular highlight, drifting with the pointer */
+      var hx = cx - R * 0.34 + nx * R * 0.14 + (reduce ? 0 : Math.sin(st.t * 0.55) * R * 0.06);
+      var hy = cy - R * 0.40 + ny * R * 0.14;
+      var spec = ctx.createRadialGradient(hx, hy, 0, hx, hy, R * 0.40);
+      spec.addColorStop(0, 'rgba(255,255,255,.92)');
+      spec.addColorStop(0.28, 'rgba(255,255,255,.24)');
+      spec.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = spec;
+      ctx.beginPath(); ctx.arc(hx, hy, R * 0.40, 0, 6.2832); ctx.fill();
+
+      /* the initials ride on the surface */
+      ctx.save();
+      ctx.translate(cx + nx * R * 0.07, cy + ny * R * 0.07 + R * 0.04);
+      var fs = R * 0.82;
+      ctx.font = '700 ' + fs.toFixed(1) + 'px Montserrat, system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillText(initials, 0, fs * 0.045);
+      ctx.fillStyle = '#F8F7F3';
+      ctx.fillText(initials, 0, 0);
+      ctx.restore();
+
+      /* edge, so it reads as an object against the paper */
+      ctx.strokeStyle = 'rgba(6,8,12,.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, R - 0.5, 0, 6.2832); ctx.stroke();
+    }
+
+    var m = { canvas: canvas, st: st, size: size, draw: draw, visible: false };
+    avatars.push(m);
+    size();
+    draw();
+    return m;
+  }
+
+  function tick() {
+    raf = null;
+    var running = false;
+    for (var i = 0; i < avatars.length; i++) {
+      var m = avatars[i];
+      if (!m.visible) continue;
+      running = true;
+      var r = m.canvas.getBoundingClientRect();
+      var nx = 0, ny = 0;
+      if (ptr.seen && r.width) {
+        nx = Math.max(-1, Math.min(1, (ptr.x - (r.left + r.width / 2)) / (window.innerWidth * 0.5)));
+        ny = Math.max(-1, Math.min(1, (ptr.y - (r.top + r.height / 2)) / (window.innerHeight * 0.7)));
+      }
+      m.st.nx = nx; m.st.ny = ny;
+      m.st.sx += (nx - m.st.sx) * 0.12;
+      m.st.sy += (ny - m.st.sy) * 0.12;
+      m.st.t += 0.016;
+      m.draw();
+    }
+    if (running && !reduce) raf = requestAnimationFrame(tick);
+  }
+
+  function wake() { if (!reduce && !raf) raf = requestAnimationFrame(tick); }
+
+  list.forEach(function (canvas, i) {
+    var m = make(canvas, i);
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        m.visible = entries[0].isIntersecting;
+        if (m.visible) wake();
+      }, { threshold: 0.1 });
+      io.observe(canvas);
+    } else {
+      m.visible = true;
+    }
+  });
+
+  window.addEventListener('pointermove', function (e) {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true; wake();
+  }, { passive: true });
+  window.addEventListener('pointerleave', function () { ptr.seen = false; wake(); });
+  window.addEventListener('resize', function () {
+    avatars.forEach(function (m) { m.size(); m.draw(); });
+    wake();
+  }, { passive: true });
+  wake();
+})();
+
+/* ── Scroll motion: hairlines draw in, blocks drift ─────────── */
+(function () {
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var rules = [].slice.call(document.querySelectorAll('.rule'));
+  var drifters = [];
+  [['.proj__media', 26], ['.logo3d', 30], ['.contact__list', 16], ['.form', 12]].forEach(function (pair) {
+    [].forEach.call(document.querySelectorAll(pair[0]), function (el) {
+      el.classList.add('parallax');
+      drifters.push({ el: el, amt: pair[1] });
+    });
+  });
+
+  /* stagger the small stuff inside a block */
+  ['.caps', '.crew', '.facts', '.contact__list'].forEach(function (sel) {
+    [].forEach.call(document.querySelectorAll(sel), function (group) {
+      [].forEach.call(group.children, function (el, i) {
+        if (!el.style.getPropertyValue('--i')) el.style.setProperty('--i', i);
+      });
+    });
+  });
+
+  var ticking = false;
+  function update() {
+    ticking = false;
+    var vh = window.innerHeight;
+    rules.forEach(function (r) {
+      var b = r.getBoundingClientRect();
+      if (b.top < vh * 0.86 && b.bottom > 0) r.classList.add('is-drawn');
+    });
+    if (reduce) return;
+    drifters.forEach(function (o) {
+      var b = o.el.getBoundingClientRect();
+      if (b.bottom < -200 || b.top > vh + 200) return;
+      var d = (b.top + b.height / 2 - vh / 2) / vh;
+      o.el.style.transform = 'translate3d(0,' + (-d * o.amt).toFixed(1) + 'px,0)';
+    });
+  }
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
+  update();
+})();
+
+/* ── Scroll progress: the line that runs the whole page ────── */
+(function () {
+  var bar = document.getElementById('scrollProgress');
+  if (!bar) return;
+  var ticking = false;
+  function update() {
+    ticking = false;
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var p = max > 0 ? Math.min(1, Math.max(0, (window.scrollY || 0) / max)) : 0;
+    bar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+  }
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
+  update();
+})();
