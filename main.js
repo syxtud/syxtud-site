@@ -547,8 +547,6 @@
 
   var navMark = document.getElementById('navMark');
   if (navMark) make(navMark, { range: 0.85, scale: 0.3, nodeR: 0.115, coreR: 0.165 });
-  var aboutMark = document.getElementById('aboutMark');
-  if (aboutMark) make(aboutMark, { range: 1.1, scale: 0.34 });
   [].forEach.call(document.querySelectorAll('.crew__mark'), function (c) {
     make(c, { range: 1.2, scale: 0.34, nodeR: 0.115, coreR: 0.16 });
   });
@@ -908,4 +906,180 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll, { passive: true });
   update();
+})();
+
+/* ── The big About mark: depth, light, and a life of its own ── */
+(function () {
+  var canvas = document.getElementById('aboutMark');
+  if (!canvas || !canvas.getContext) return;
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var ctx = canvas.getContext('2d');
+  var NODES = [{ x: -0.74, y: -0.74 }, { x: 0.74, y: -0.74 }, { x: 0.74, y: 0.74 }, { x: -0.74, y: 0.74 }];
+  var FOCAL = 3.4, LIGHT = -0.95;
+  var st = { W: 0, H: 0, DPR: 1, yaw: -0.55, pitch: 0.32, vy: 0, vp: 0, t: 0, visible: false };
+  var ptr = { x: 0, y: 0, seen: false, moved: -1e9 };
+  var raf = null;
+
+  function size() {
+    var r = canvas.getBoundingClientRect();
+    if (!r.width) return;
+    st.DPR = Math.min(window.devicePixelRatio || 1, 2);
+    st.W = r.width; st.H = r.height;
+    canvas.width = Math.round(r.width * st.DPR);
+    canvas.height = Math.round(r.height * st.DPR);
+    ctx.setTransform(st.DPR, 0, 0, st.DPR, 0, 0);
+  }
+
+  function project(p, R) {
+    var cy = Math.cos(st.yaw), sy = Math.sin(st.yaw);
+    var x1 = p.x * cy - p.z * sy;
+    var z1 = p.x * sy + p.z * cy;
+    var cx2 = Math.cos(st.pitch), sx2 = Math.sin(st.pitch);
+    var y1 = p.y * cx2 - z1 * sx2;
+    var z2 = p.y * sx2 + z1 * cx2;
+    var f = FOCAL / (FOCAL + z2);
+    return { x: st.W / 2 + x1 * f * R, y: st.H / 2 + y1 * f * R, z: z2, f: f };
+  }
+
+  function draw() {
+    if (!st.W) return;
+    var W = st.W, H = st.H, cx = W / 2, cy = H / 2;
+    ctx.clearRect(0, 0, W, H);
+    var R = Math.min(W, H) * 0.30;
+    var t = st.t;
+    var pulse = reduce ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.5);
+
+    var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.54);
+    halo.addColorStop(0, 'rgba(31,107,255,' + (0.09 + 0.05 * pulse).toFixed(3) + ')');
+    halo.addColorStop(0.55, 'rgba(31,107,255,.025)');
+    halo.addColorStop(1, 'rgba(31,107,255,0)');
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+
+    for (var k = 0; k < 2; k++) {
+      var rr = 1.24 + k * 0.24, tilt = 0.95 + k * 0.55, spin = t * (0.33 - k * 0.12) + k * 1.7;
+      ctx.beginPath();
+      for (var a = 0; a <= 72; a++) {
+        var ang = a / 72 * Math.PI * 2 + spin;
+        var q = project({ x: Math.cos(ang) * rr, y: Math.sin(ang) * rr * Math.cos(tilt), z: Math.sin(ang) * rr * Math.sin(tilt) }, R);
+        if (a === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+      }
+      ctx.strokeStyle = k === 0 ? 'rgba(31,107,255,.22)' : 'rgba(12,14,20,.09)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    var core = project({ x: 0, y: 0, z: 0 }, R);
+    var pts = NODES.map(function (n) { return project({ x: n.x, y: n.y, z: 0 }, R); });
+
+    for (var i = 0; i < 4; i++) {
+      var b2 = pts[i];
+      var dx = b2.x - core.x, dy = b2.y - core.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / len, ny = dx / len;
+      var w = R * 0.095;
+      var g = ctx.createLinearGradient(core.x + nx * w, core.y + ny * w, core.x - nx * w, core.y - ny * w);
+      g.addColorStop(0, '#33415F');
+      g.addColorStop(0.42, '#131823');
+      g.addColorStop(1, '#04050A');
+      ctx.strokeStyle = g; ctx.lineWidth = w * 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(core.x, core.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = Math.max(0.7, w * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(core.x + nx * w * 0.6, core.y + ny * w * 0.6);
+      ctx.lineTo(b2.x + nx * w * 0.6, b2.y + ny * w * 0.6);
+      ctx.stroke();
+    }
+
+    var order = [0, 1, 2, 3].sort(function (a3, b3) { return pts[b3].z - pts[a3].z; });
+    order.forEach(function (idx) {
+      var p = pts[idx];
+      var depth = Math.max(0, Math.min(1, (p.z + 0.9) / 1.8));
+      var rad = R * 0.14 * (1 - depth * 0.35) * p.f;
+      ctx.beginPath(); ctx.arc(p.x + rad * 0.14, p.y + rad * 0.24, rad * 1.02, 0, 6.2832);
+      ctx.fillStyle = 'rgba(8,10,14,' + (0.16 * (1 - depth)).toFixed(2) + ')'; ctx.fill();
+      var sg = ctx.createRadialGradient(p.x - rad * 0.36, p.y - rad * 0.42, rad * 0.06, p.x, p.y, rad * 1.05);
+      sg.addColorStop(0, '#63769F');
+      sg.addColorStop(0.34, '#1B2334');
+      sg.addColorStop(1, '#04050A');
+      ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, 6.2832); ctx.fillStyle = sg; ctx.fill();
+      var hx = p.x - Math.cos(st.yaw - LIGHT) * rad * 0.4;
+      var hy = p.y - Math.sin(st.pitch) * rad * 0.38;
+      var hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, rad * 0.72);
+      hg.addColorStop(0, 'rgba(255,255,255,.9)');
+      hg.addColorStop(0.38, 'rgba(255,255,255,.14)');
+      hg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.beginPath(); ctx.arc(hx, hy, rad * 0.72, 0, 6.2832); ctx.fillStyle = hg; ctx.fill();
+    });
+
+    var cr = R * 0.185 * core.f;
+    var glowR = cr * (3.2 + 1.1 * pulse);
+    var glow = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, glowR);
+    glow.addColorStop(0, 'rgba(31,107,255,' + (0.5 + 0.22 * pulse).toFixed(2) + ')');
+    glow.addColorStop(0.35, 'rgba(31,107,255,.16)');
+    glow.addColorStop(1, 'rgba(31,107,255,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(core.x, core.y, glowR, 0, 6.2832); ctx.fill();
+
+    var cg = ctx.createRadialGradient(core.x - cr * 0.3, core.y - cr * 0.36, cr * 0.04, core.x, core.y, cr * 1.1);
+    cg.addColorStop(0, '#CFE2FF');
+    cg.addColorStop(0.34, '#2E7BFF');
+    cg.addColorStop(1, '#0A2660');
+    ctx.beginPath(); ctx.arc(core.x, core.y, cr, 0, 6.2832); ctx.fillStyle = cg; ctx.fill();
+
+    var cs = ctx.createRadialGradient(core.x - cr * 0.34, core.y - cr * 0.4, 0, core.x - cr * 0.34, core.y - cr * 0.4, cr * 0.85);
+    cs.addColorStop(0, 'rgba(255,255,255,.95)');
+    cs.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath(); ctx.arc(core.x - cr * 0.34, core.y - cr * 0.4, cr * 0.85, 0, 6.2832); ctx.fillStyle = cs; ctx.fill();
+
+    var sweepX = cx + Math.sin(st.yaw) * W * 0.26;
+    var sweepY = cy - Math.sin(st.pitch) * H * 0.2;
+    var sw = ctx.createRadialGradient(sweepX, sweepY, 0, sweepX, sweepY, Math.max(W, H) * 0.44);
+    sw.addColorStop(0, 'rgba(255,255,255,.15)');
+    sw.addColorStop(0.5, 'rgba(255,255,255,.04)');
+    sw.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sw; ctx.fillRect(0, 0, W, H);
+  }
+
+  function tick() {
+    raf = null;
+    st.t += 0.016;
+    var rect = canvas.getBoundingClientRect();
+    var idle = !ptr.seen || (performance.now() - ptr.moved > 1500);
+    var ty, tp;
+    if (idle) {
+      ty = -0.55 + Math.sin(st.t * 0.42) * 0.55;
+      tp = 0.32 + Math.cos(st.t * 0.31) * 0.26;
+    } else {
+      var nx = Math.max(-1, Math.min(1, (ptr.x - (rect.left + rect.width / 2)) / (rect.width * 0.85)));
+      var ny = Math.max(-1, Math.min(1, (ptr.y - (rect.top + rect.height / 2)) / (rect.height * 0.85)));
+      ty = -0.55 + nx * 1.05;
+      tp = 0.32 + ny * 0.5;
+    }
+    st.vy = (st.vy + (ty - st.yaw) * 0.12) * 0.8;
+    st.vp = (st.vp + (tp - st.pitch) * 0.12) * 0.8;
+    st.yaw += st.vy;
+    st.pitch += st.vp;
+    draw();
+    if (!reduce && st.visible) raf = requestAnimationFrame(tick);
+  }
+
+  function wake() { if (!reduce && st.visible && !raf) raf = requestAnimationFrame(tick); }
+
+  window.addEventListener('pointermove', function (e) {
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true; ptr.moved = performance.now(); wake();
+  }, { passive: true });
+  window.addEventListener('pointerleave', function () { ptr.seen = false; wake(); });
+  window.addEventListener('resize', function () { size(); draw(); }, { passive: true });
+
+  size();
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      st.visible = entries[0].isIntersecting;
+      if (st.visible) wake();
+    }, { threshold: 0.15 });
+    io.observe(canvas);
+  } else {
+    st.visible = true;
+  }
+  draw();
+  wake();
 })();
