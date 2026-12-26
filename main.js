@@ -109,12 +109,13 @@
   }
 
   /* ── Contact form ───────────────────────────────────────── */
+  /* Submissions go straight to FormSubmit (no server of our own), which
+     emails them to the company inbox and then sends the visitor back to
+     ?sent=1, where we show the confirmation. */
   var form = document.getElementById('contactForm');
   var note = document.getElementById('formNote');
   var noteText = note ? note.textContent : '';
-  var FORM_ENDPOINT = 'https://formsubmit.co/ajax/syxtud.software@gmail.com';
   var FORM_EMAIL = 'syxtud.software@gmail.com';
-  var sending = false;
 
   function setNote(text, isError) {
     if (!note) return;
@@ -145,63 +146,22 @@
     return ok;
   }
 
-  function sendForm() {
-    if (!form || sending) return;
-    if (!validateForm()) return;
-
-    /* honeypot: a real person never fills this field, so pretend it worked */
-    var honey = form.querySelector('[name="_honey"]');
-    if (honey && honey.value) {
-      form.reset();
-      setNote('Thanks — your message is in. We reply within 24 hours.', false);
-      return;
-    }
-
-    var btn = form.querySelector('.form__send');
-    var label = btn ? btn.textContent : '';
-    var data = {};
-    new FormData(form).forEach(function (value, key) { data[key] = value; });
-
-    sending = true;
-    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-    setNote('Sending…', false);
-
-    fetch(FORM_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(data)
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        return { ok: res.ok, body: body };
-      });
-    }).then(function (res) {
-      var success = res.ok && (res.body.success === true || res.body.success === 'true');
-      if (!success) throw new Error('relay rejected the message');
-      form.reset();
-      setNote('Thanks — your message is in. We reply within 24 hours.', false);
-    }).catch(function () {
-      setNote('That did not go through. Email us at ' + FORM_EMAIL + ' and we will pick it up there.', true);
-    }).then(function () {
-      sending = false;
-      if (btn) { btn.disabled = false; btn.textContent = label; }
-    });
-  }
-
   if (form) {
     form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      sendForm();
-    });
-
-    /* Some embeds sandbox the page without allow-forms, so the native
-       submit event never fires. Drive the same send from the button. */
-    var sendBtn = form.querySelector('.form__send');
-    if (sendBtn) {
-      sendBtn.addEventListener('click', function (e) {
+      /* a real person never fills the honeypot: drop the message quietly */
+      var honey = form.querySelector('[name="_honey"]');
+      if (honey && honey.value) {
         e.preventDefault();
-        sendForm();
-      });
-    }
+        form.reset();
+        setNote('Thanks — your message is in. We reply within 24 hours.', false);
+        return;
+      }
+      if (!validateForm()) {
+        e.preventDefault();
+        return;
+      }
+      setNote('Sending…', false);
+    });
 
     form.addEventListener('input', function (e) {
       if (e.target.closest('.field')) markField(e.target, false);
@@ -210,6 +170,15 @@
     form.addEventListener('reset', function () {
       if (note) { note.textContent = noteText; note.classList.remove('is-error'); }
     });
+
+    /* came back from the relay after a successful send */
+    if (/[?&]sent=1\b/.test(location.search)) {
+      form.reset();
+      setNote('Thanks — your message is in. We reply within 24 hours.', false);
+      if (window.history && history.replaceState) {
+        history.replaceState(null, '', location.pathname + location.hash);
+      }
+    }
   }
 
   /* ── 3D mark on the badge ───────────────────────────────── */
