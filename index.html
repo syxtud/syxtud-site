@@ -283,9 +283,7 @@
         <h2 class="head">Start a<br><span class="dim">project</span></h2>
         <p class="lede">Tell us what you're building. We'll come back with a plan, a timeline and a price.</p>
         <ul class="contact__list">
-          <li><span>Email</span><p class="ph ph--blank">To be added</p></li>
-          <li><span>Based in</span><p class="ph ph--blank">To be added</p></li>
-          <li><span>Reply</span><p class="ph ph--blank">To be added</p></li>
+          <li><span>Email</span><a class="ph ph--set" href="mailto:syxtud.software@gmail.com">syxtud.software@gmail.com</a></li>
           <li><span>Follow</span>
             <div class="social">
               <a href="https://www.facebook.com/share/155HZF5WbbB/" target="_blank" rel="noopener" aria-label="Syxtud on Facebook" title="Facebook"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc. --><path fill="currentColor" d="M512 256C512 114.6 397.4 0 256 0S0 114.6 0 256C0 376 82.7 476.8 194.2 504.5l0-170.3-52.8 0 0-78.2 52.8 0 0-33.7c0-87.1 39.4-127.5 125-127.5 16.2 0 44.2 3.2 55.7 6.4l0 70.8c-6-.6-16.5-1-29.6-1-42 0-58.2 15.9-58.2 57.2l0 27.8 83.6 0-14.4 78.2-69.3 0 0 175.9C413.8 494.8 512 386.9 512 256z"/></svg></a>
@@ -296,7 +294,11 @@
         </ul>
       </div>
 
-      <form class="form reveal" id="contactForm" novalidate>
+      <form class="form reveal" id="contactForm" action="https://formsubmit.co/syxtud.software@gmail.com" method="POST" novalidate>
+        <input type="hidden" name="_subject" value="New enquiry from the Syxtud site">
+        <input type="hidden" name="_template" value="table">
+        <input type="hidden" name="_captcha" value="false">
+        <input type="text" class="form__hp" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="field">
           <label for="fName">Name</label>
           <input id="fName" name="name" type="text" placeholder="Your name" autocomplete="name" required>
@@ -310,7 +312,7 @@
           <textarea id="fMsg" name="message" rows="4" placeholder="A site, an app, a brand — tell us the short version." required></textarea>
         </div>
         <button class="btn btn--solid form__send" type="submit">Send message</button>
-        <p class="form__note mono mono--dim" id="formNote">Not connected yet — the email address is still to come.</p>
+        <p class="form__note mono mono--dim" id="formNote" role="status" aria-live="polite">We reply to every message within 24 hours.</p>
       </form>
     </div>
   </section>

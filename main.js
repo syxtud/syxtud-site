@@ -112,6 +112,15 @@
   var form = document.getElementById('contactForm');
   var note = document.getElementById('formNote');
   var noteText = note ? note.textContent : '';
+  var FORM_ENDPOINT = 'https://formsubmit.co/ajax/syxtud.software@gmail.com';
+  var FORM_EMAIL = 'syxtud.software@gmail.com';
+  var sending = false;
+
+  function setNote(text, isError) {
+    if (!note) return;
+    note.textContent = text;
+    note.classList.toggle('is-error', !!isError);
+  }
 
   function markField(input, bad) {
     var field = input.closest('.field');
@@ -132,29 +141,65 @@
       if (bad) ok = false;
     });
 
-    if (!note) return;
-    note.classList.remove('is-error');
-    if (!ok) {
-      note.textContent = 'Check the name, a valid email and a message.';
-      note.classList.add('is-error');
-    } else {
-      note.textContent = 'Not connected yet — nothing was sent. The email address is still to come.';
+    if (!ok) setNote('Check the name, a valid email and a message.', true);
+    return ok;
+  }
+
+  function sendForm() {
+    if (!form || sending) return;
+    if (!validateForm()) return;
+
+    /* honeypot: a real person never fills this field, so pretend it worked */
+    var honey = form.querySelector('[name="_honey"]');
+    if (honey && honey.value) {
+      form.reset();
+      setNote('Thanks — your message is in. We reply within 24 hours.', false);
+      return;
     }
+
+    var btn = form.querySelector('.form__send');
+    var label = btn ? btn.textContent : '';
+    var data = {};
+    new FormData(form).forEach(function (value, key) { data[key] = value; });
+
+    sending = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+    setNote('Sending…', false);
+
+    fetch(FORM_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        return { ok: res.ok, body: body };
+      });
+    }).then(function (res) {
+      var success = res.ok && (res.body.success === true || res.body.success === 'true');
+      if (!success) throw new Error('relay rejected the message');
+      form.reset();
+      setNote('Thanks — your message is in. We reply within 24 hours.', false);
+    }).catch(function () {
+      setNote('That did not go through. Email us at ' + FORM_EMAIL + ' and we will pick it up there.', true);
+    }).then(function () {
+      sending = false;
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+    });
   }
 
   if (form) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      validateForm();
+      sendForm();
     });
 
     /* Some embeds sandbox the page without allow-forms, so the native
-       submit event never fires. Drive the same check from the button. */
+       submit event never fires. Drive the same send from the button. */
     var sendBtn = form.querySelector('.form__send');
     if (sendBtn) {
       sendBtn.addEventListener('click', function (e) {
         e.preventDefault();
-        validateForm();
+        sendForm();
       });
     }
 
