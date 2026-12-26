@@ -372,10 +372,11 @@
   var marks = [];
   var ptr = { x: 0, y: 0, seen: false };
   var raf = null;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function make(canvas, opts) {
     if (!canvas || !canvas.getContext) return null;
-    var o = { yaw: -0.58, pitch: 0.34, range: 0.95, scale: 0.34, nodeR: 0.105, coreR: 0.15, theme: 'light' };
+    var o = { yaw: -0.58, pitch: 0.34, range: 0.95, scale: 0.34, nodeR: 0.105, coreR: 0.15, theme: 'light', spin: 0 };
     if (opts) for (var k in opts) if (opts.hasOwnProperty(k)) o[k] = opts[k];
 
     var ctx = canvas.getContext('2d');
@@ -517,12 +518,27 @@
     }
   }
 
-  function tick() {
+  var lastFrame = 0;
+
+  function onScreen(el) {
+    var r = el.getBoundingClientRect();
+    return r.bottom > -80 && r.top < window.innerHeight + 80;
+  }
+
+  function tick(now) {
     raf = null;
+    var dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.05) : 0.016;
+    lastFrame = now;
     aim();
     var moving = false;
+    var spinning = false;
     for (var i = 0; i < marks.length; i++) {
       var m = marks[i];
+      if (m.opts.spin && !reduceMotion && onScreen(m.canvas)) {
+        m.st.yaw += m.opts.spin * dt;
+        m.dirty = true;
+        spinning = true;
+      }
       if (m.vy === undefined) { m.vy = 0; m.vp = 0; }
       var ty = m.tyaw === undefined ? m.opts.yaw : m.tyaw;
       var tp = m.tpitch === undefined ? m.opts.pitch : m.tpitch;
@@ -545,7 +561,7 @@
         m.st.pitch = tp;
       }
     }
-    if (moving) raf = requestAnimationFrame(tick);
+    if (moving || spinning) raf = requestAnimationFrame(tick);
   }
 
   function wake() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -560,9 +576,9 @@
   }, { passive: true });
 
   var navMark = document.getElementById('navMark');
-  if (navMark) make(navMark, { range: 0.85, scale: 0.3, nodeR: 0.115, coreR: 0.165 });
+  if (navMark) make(navMark, { range: 0.85, scale: 0.3, nodeR: 0.115, coreR: 0.165, spin: 0.75 });
   [].forEach.call(document.querySelectorAll('.crew__mark'), function (c) {
-    make(c, { range: 1.2, scale: 0.34, nodeR: 0.115, coreR: 0.16 });
+    make(c, { range: 1.2, scale: 0.34, nodeR: 0.115, coreR: 0.16, spin: 0.6 });
   });
 
   /* crew: tap to open on touch, Escape to close */
@@ -922,7 +938,7 @@
   update();
 })();
 
-/* ── The big About mark: depth, light, and a life of its own ── */
+/* ── The big About mark: continuous spin, depth and light ───── */
 (function () {
   var canvas = document.getElementById('aboutMark');
   if (!canvas || !canvas.getContext) return;
@@ -930,7 +946,24 @@
   var ctx = canvas.getContext('2d');
   var NODES = [{ x: -0.74, y: -0.74 }, { x: 0.74, y: -0.74 }, { x: 0.74, y: 0.74 }, { x: -0.74, y: 0.74 }];
   var FOCAL = 3.4, LIGHT = -0.95;
-  var st = { W: 0, H: 0, DPR: 1, yaw: -0.55, pitch: 0.32, vy: 0, vp: 0, t: 0, visible: false };
+  var SPIN = 0.95;                       /* rad per second: a full turn about every 6.6s */
+  var RINGS = [
+    { r: 1.16, tilt: 0.72, speed: 0.62, colour: 'rgba(31,107,255,.30)', bead: '#2E7BFF' },
+    { r: 1.42, tilt: 1.22, speed: -0.44, colour: 'rgba(12,14,20,.13)', bead: '#12151D' },
+    { r: 1.68, tilt: 1.72, speed: 0.30, colour: 'rgba(31,107,255,.16)', bead: '#7FB0FF' }
+  ];
+  var PARTICLES = [];
+  for (var pi = 0; pi < 16; pi++) {
+    PARTICLES.push({
+      r: 0.95 + (pi % 8) * 0.16,
+      a: (pi / 16) * Math.PI * 2,
+      speed: 0.22 + ((pi * 7) % 11) * 0.045,
+      tilt: ((pi * 5) % 13) / 13 * Math.PI,
+      size: 1.1 + ((pi * 3) % 5) * 0.5,
+      blue: pi % 3 === 0
+    });
+  }
+  var st = { W: 0, H: 0, DPR: 1, spin: -0.55, yaw: -0.55, pitch: 0.32, roll: 0.42, vy: 0, vp: 0, t: 0, visible: false, last: 0 };
   var ptr = { x: 0, y: 0, seen: false, moved: -1e9 };
   var raf = null;
 
@@ -951,8 +984,16 @@
     var cx2 = Math.cos(st.pitch), sx2 = Math.sin(st.pitch);
     var y1 = p.y * cx2 - z1 * sx2;
     var z2 = p.y * sx2 + z1 * cx2;
+    /* a slow roll keeps the mark from flattening into a line when it turns edge-on */
+    var cr2 = Math.cos(st.roll), sr2 = Math.sin(st.roll);
+    var xr = x1 * cr2 - y1 * sr2;
+    var yr = x1 * sr2 + y1 * cr2;
     var f = FOCAL / (FOCAL + z2);
-    return { x: st.W / 2 + x1 * f * R, y: st.H / 2 + y1 * f * R, z: z2, f: f };
+    return { x: st.W / 2 + xr * f * R, y: st.H / 2 + yr * f * R, z: z2, f: f };
+  }
+
+  function ringPoint(r, tilt, ang) {
+    return { x: Math.cos(ang) * r, y: Math.sin(ang) * r * Math.cos(tilt), z: Math.sin(ang) * r * Math.sin(tilt) };
   }
 
   function draw() {
@@ -964,22 +1005,67 @@
     var pulse = reduce ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.5);
 
     var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.54);
-    halo.addColorStop(0, 'rgba(31,107,255,' + (0.09 + 0.05 * pulse).toFixed(3) + ')');
-    halo.addColorStop(0.55, 'rgba(31,107,255,.025)');
+    halo.addColorStop(0, 'rgba(31,107,255,' + (0.10 + 0.06 * pulse).toFixed(3) + ')');
+    halo.addColorStop(0.55, 'rgba(31,107,255,.03)');
     halo.addColorStop(1, 'rgba(31,107,255,0)');
     ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
 
-    for (var k = 0; k < 2; k++) {
-      var rr = 1.24 + k * 0.24, tilt = 0.95 + k * 0.55, spin = t * (0.33 - k * 0.12) + k * 1.7;
+    /* rings, each turning on its own axis, each carrying a bright bead */
+    for (var k = 0; k < RINGS.length; k++) {
+      var ring = RINGS[k];
+      var spin = t * ring.speed;
       ctx.beginPath();
-      for (var a = 0; a <= 72; a++) {
-        var ang = a / 72 * Math.PI * 2 + spin;
-        var q = project({ x: Math.cos(ang) * rr, y: Math.sin(ang) * rr * Math.cos(tilt), z: Math.sin(ang) * rr * Math.sin(tilt) }, R);
+      for (var a = 0; a <= 84; a++) {
+        var q = project(ringPoint(ring.r, ring.tilt, a / 84 * Math.PI * 2 + spin), R);
         if (a === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
       }
-      ctx.strokeStyle = k === 0 ? 'rgba(31,107,255,.22)' : 'rgba(12,14,20,.09)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = ring.colour;
+      ctx.lineWidth = k === 0 ? 1.4 : 1;
       ctx.stroke();
+
+      var beadAng = t * (ring.speed * 2.1 + 0.5) + k * 2.1;
+      var bq = project(ringPoint(ring.r, ring.tilt, beadAng), R);
+      var br = Math.max(2.2, R * 0.035 * bq.f * (1 - Math.max(0, Math.min(1, (bq.z + 1.4) / 2.8)) * 0.45));
+      var bg = ctx.createRadialGradient(bq.x, bq.y, 0, bq.x, bq.y, br * 3.2);
+      bg.addColorStop(0, ring.bead === '#12151D' ? 'rgba(18,21,29,.55)' : 'rgba(46,123,255,.55)');
+      bg.addColorStop(1, 'rgba(46,123,255,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bq.x, bq.y, br * 3.2, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = ring.bead;
+      ctx.beginPath(); ctx.arc(bq.x, bq.y, br, 0, 6.2832); ctx.fill();
+    }
+
+    /* pulse waves leaving the core */
+    if (!reduce) {
+      for (var w = 0; w < 2; w++) {
+        var phase = ((t * 0.42 + w * 0.5) % 1);
+        var wr = 0.25 + phase * 1.75;
+        var alpha = (1 - phase) * 0.30;
+        if (alpha <= 0.01) continue;
+        ctx.beginPath();
+        for (var b = 0; b <= 64; b++) {
+          var wq = project(ringPoint(wr, 0.9, b / 64 * Math.PI * 2), R);
+          if (b === 0) ctx.moveTo(wq.x, wq.y); else ctx.lineTo(wq.x, wq.y);
+        }
+        ctx.strokeStyle = 'rgba(31,107,255,' + alpha.toFixed(3) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    /* orbiting dust */
+    for (var p2 = 0; p2 < PARTICLES.length; p2++) {
+      var pt = PARTICLES[p2];
+      var ang2 = pt.a + t * pt.speed;
+      var pp = project(ringPoint(pt.r, pt.tilt, ang2), R);
+      var depth2 = Math.max(0, Math.min(1, (pp.z + 1.6) / 3.2));
+      var pr = Math.max(0.7, pt.size * pp.f * (1 - depth2 * 0.55));
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, pr, 0, 6.2832);
+      ctx.fillStyle = pt.blue
+        ? 'rgba(46,123,255,' + (0.55 - depth2 * 0.32).toFixed(3) + ')'
+        : 'rgba(20,24,34,' + (0.30 - depth2 * 0.20).toFixed(3) + ')';
+      ctx.fill();
     }
 
     var core = project({ x: 0, y: 0, z: 0 }, R);
@@ -989,17 +1075,17 @@
       var b2 = pts[i];
       var dx = b2.x - core.x, dy = b2.y - core.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
       var nx = -dy / len, ny = dx / len;
-      var w = R * 0.095;
-      var g = ctx.createLinearGradient(core.x + nx * w, core.y + ny * w, core.x - nx * w, core.y - ny * w);
+      var w2 = R * 0.095;
+      var g = ctx.createLinearGradient(core.x + nx * w2, core.y + ny * w2, core.x - nx * w2, core.y - ny * w2);
       g.addColorStop(0, '#33415F');
       g.addColorStop(0.42, '#131823');
       g.addColorStop(1, '#04050A');
-      ctx.strokeStyle = g; ctx.lineWidth = w * 1.5; ctx.lineCap = 'round';
+      ctx.strokeStyle = g; ctx.lineWidth = w2 * 1.5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(core.x, core.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = Math.max(0.7, w * 0.2);
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = Math.max(0.7, w2 * 0.2);
       ctx.beginPath();
-      ctx.moveTo(core.x + nx * w * 0.6, core.y + ny * w * 0.6);
-      ctx.lineTo(b2.x + nx * w * 0.6, b2.y + ny * w * 0.6);
+      ctx.moveTo(core.x + nx * w2 * 0.6, core.y + ny * w2 * 0.6);
+      ctx.lineTo(b2.x + nx * w2 * 0.6, b2.y + ny * w2 * 0.6);
       ctx.stroke();
     }
 
@@ -1025,13 +1111,20 @@
     });
 
     var cr = R * 0.185 * core.f;
-    var glowR = cr * (3.2 + 1.1 * pulse);
+    var glowR = cr * (3.2 + 1.5 * pulse);
     var glow = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, glowR);
-    glow.addColorStop(0, 'rgba(31,107,255,' + (0.5 + 0.22 * pulse).toFixed(2) + ')');
-    glow.addColorStop(0.35, 'rgba(31,107,255,.16)');
+    glow.addColorStop(0, 'rgba(31,107,255,' + (0.55 + 0.25 * pulse).toFixed(2) + ')');
+    glow.addColorStop(0.35, 'rgba(31,107,255,.18)');
     glow.addColorStop(1, 'rgba(31,107,255,0)');
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(core.x, core.y, glowR, 0, 6.2832); ctx.fill();
+
+    /* a fine ring of light turning around the core itself */
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, cr * (1.9 + 0.18 * pulse), 0, 6.2832);
+    ctx.strokeStyle = 'rgba(31,107,255,' + (0.18 + 0.12 * pulse).toFixed(2) + ')';
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
     var cg = ctx.createRadialGradient(core.x - cr * 0.3, core.y - cr * 0.36, cr * 0.04, core.x, core.y, cr * 1.1);
     cg.addColorStop(0, '#CFE2FF');
@@ -1044,39 +1137,47 @@
     cs.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.beginPath(); ctx.arc(core.x - cr * 0.34, core.y - cr * 0.4, cr * 0.85, 0, 6.2832); ctx.fillStyle = cs; ctx.fill();
 
-    var sweepX = cx + Math.sin(st.yaw) * W * 0.26;
-    var sweepY = cy - Math.sin(st.pitch) * H * 0.2;
-    var sw = ctx.createRadialGradient(sweepX, sweepY, 0, sweepX, sweepY, Math.max(W, H) * 0.44);
-    sw.addColorStop(0, 'rgba(255,255,255,.15)');
-    sw.addColorStop(0.5, 'rgba(255,255,255,.04)');
+    /* the light sweep travels with the spin */
+    var sweepX = cx + Math.sin(st.yaw) * W * 0.3;
+    var sweepY = cy - Math.sin(st.pitch) * H * 0.22;
+    var sw = ctx.createRadialGradient(sweepX, sweepY, 0, sweepX, sweepY, Math.max(W, H) * 0.46);
+    sw.addColorStop(0, 'rgba(255,255,255,.18)');
+    sw.addColorStop(0.5, 'rgba(255,255,255,.05)');
     sw.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sw; ctx.fillRect(0, 0, W, H);
   }
 
   function tick() {
     raf = null;
-    st.t += 0.016;
+    var now = performance.now();
+    var dt = st.last ? Math.min((now - st.last) / 1000, 0.05) : 0.016;
+    st.last = now;
+    st.t += dt;
+
+    /* the mark turns all the way round, all the time, tumbling on a second axis */
+    if (!reduce) { st.spin += SPIN * dt; st.roll += 0.24 * dt; }
+
     var rect = canvas.getBoundingClientRect();
-    var idle = !ptr.seen || (performance.now() - ptr.moved > 1500);
+    var idle = !ptr.seen || (now - ptr.moved > 1500);
     var ty, tp;
     if (idle) {
-      ty = -0.55 + Math.sin(st.t * 0.42) * 0.55;
-      tp = 0.32 + Math.cos(st.t * 0.31) * 0.26;
+      ty = st.spin + Math.sin(st.t * 0.42) * 0.35;
+      tp = 0.30 + Math.cos(st.t * 0.31) * 0.22;
     } else {
       var nx = Math.max(-1, Math.min(1, (ptr.x - (rect.left + rect.width / 2)) / (rect.width * 0.85)));
       var ny = Math.max(-1, Math.min(1, (ptr.y - (rect.top + rect.height / 2)) / (rect.height * 0.85)));
-      ty = -0.55 + nx * 1.05;
-      tp = 0.32 + ny * 0.5;
+      ty = st.spin + nx * 0.9;
+      tp = 0.30 + ny * 0.45;
     }
-    st.vy = (st.vy + (ty - st.yaw) * 0.12) * 0.8;
-    st.vp = (st.vp + (tp - st.pitch) * 0.12) * 0.8;
+    st.vy = (st.vy + (ty - st.yaw) * 0.14) * 0.82;
+    st.vp = (st.vp + (tp - st.pitch) * 0.14) * 0.82;
     st.yaw += st.vy;
     st.pitch += st.vp;
     draw();
     if (!reduce && st.visible) raf = requestAnimationFrame(tick);
   }
 
-  function wake() { if (!reduce && st.visible && !raf) raf = requestAnimationFrame(tick); }
+  function wake() { if (!reduce && st.visible && !raf) { st.last = 0; raf = requestAnimationFrame(tick); } }
 
   window.addEventListener('pointermove', function (e) {
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true; ptr.moved = performance.now(); wake();
